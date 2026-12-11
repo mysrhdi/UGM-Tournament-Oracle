@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UGM Web3 Reflex Tournament — Pull-Based Oracle</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <div class="max-w-5xl mx-auto p-6 space-y-6">
+    <!-- Header -->
+    <div class="flex flex-wrap justify-between items-center bg-slate-900 border border-slate-800 p-5 rounded-xl">
+      <div>
+        <h1 class="text-xl font-bold text-amber-400">UGM Web3 Daily High-Score Tournament</h1>
+        <p class="text-xs text-slate-400 mt-1">Jadwal Harian: 08.00–08.30 WIB • Top 10 Dynamic Payout • Soulbound NFT Top 3</p>
+      </div>
+      <div class="flex items-center gap-3 mt-3 sm:mt-0">
+        <span id="walletBadge" class="text-xs bg-slate-800 px-3 py-2 rounded-lg text-slate-300 font-mono">Belum Terhubung</span>
+        <button onclick="connectWallet()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-lg text-sm transition">
+          Connect MetaMask
+        </button>
+      </div>
+    </div>
+
+    <!-- Status Bar -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+        <p class="text-xs text-slate-400">Ronde Aktif</p>
+        <p id="statRound" class="text-2xl font-bold text-white mt-1">#-</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+        <p class="text-xs text-slate-400">Total Prize Pool</p>
+        <p id="statPool" class="text-2xl font-bold text-emerald-400 mt-1">0 ETH</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+        <p class="text-xs text-slate-400">Peserta Terdaftar</p>
+        <p id="statPlayers" class="text-2xl font-bold text-sky-400 mt-1">0 / 50</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+        <p class="text-xs text-slate-400">Sisa Waktu Ronde</p>
+        <p id="statTimer" class="text-2xl font-bold text-amber-400 mt-1">--:--</p>
+      </div>
+    </div>
+
+    <!-- Main Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Left: Actions & Mini-Game -->
+      <div class="space-y-4">
+        <div class="bg-slate-900 border border-slate-800 p-5 rounded-xl space-y-3">
+          <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">1. Pendaftaran & Kontrol Demo</h2>
+          <button onclick="joinTournament()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg text-sm transition">
+            Join Tournament (Bayar 0.001 SepoliaETH)
+          </button>
+          <button onclick="openDemoWindow(120)" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-medium py-2 rounded-lg text-xs transition">
+            Simulasi Jadwal: Buka Ronde Aktif Sekarang (2 Menit)
+          </button>
+          <button onclick="openDemoWindow(600)" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 font-medium py-2 rounded-lg text-xs transition">
+            Mode Testing Multi-Akun: Buka Ronde Sekarang (10 Menit)
+          </button>
+        </div>
+
+        <!-- Mini-Game Box -->
+        <div class="bg-slate-900 border border-slate-800 p-5 rounded-xl space-y-3">
+          <div class="flex justify-between items-center">
+            <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">2. Reflex Mini-Game (5 Detik)</h2>
+            <span id="gameScoreDisplay" class="text-sm font-bold text-emerald-400">Skor: 0</span>
+          </div>
+          <div id="gameArena" class="relative h-52 bg-slate-950 border border-slate-800 rounded-lg overflow-hidden flex items-center justify-center">
+            <button id="startGameBtn" onclick="startMiniGame()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-5 py-2.5 rounded-lg text-sm transition">
+              Mulai Main (5 Detik)
+            </button>
+            <button id="targetCoin" onclick="hitTarget()" class="hidden absolute w-12 h-12 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs shadow-lg transition-transform active:scale-90">
+              +100
+            </button>
+          </div>
+          <p id="gameStatusText" class="text-xs text-slate-400 text-center">Klik target koin emas secepat mungkin selama 5 detik!</p>
+        </div>
+
+        <!-- Negative Testing Panel -->
+        <div class="bg-slate-900 border border-rose-900/50 p-4 rounded-xl space-y-2">
+          <h3 class="text-xs font-bold uppercase text-rose-400">Uji Keamanan (Negative Testing)</h3>
+          <button onclick="testUnauthorizedOracle()" class="w-full bg-rose-950 hover:bg-rose-900 border border-rose-800 text-rose-200 py-2 rounded-lg text-xs font-medium transition">
+            Uji Gagal: Panggil fulfillScore() dari Dompet Non-Oracle
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Leaderboard & Live Oracle Log -->
+      <div class="space-y-4">
+        <div class="bg-slate-900 border border-slate-800 p-5 rounded-xl">
+          <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300 mb-3">Live Leaderboard (Top 10 Dynamic Payout)</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead>
+                <tr class="text-xs text-slate-400 border-b border-slate-800">
+                  <th class="pb-2">Rank</th>
+                  <th class="pb-2">Pemain</th>
+                  <th class="pb-2">Skor</th>
+                  <th class="pb-2">Estimasi Hadiah</th>
+                </tr>
+              </thead>
+              <tbody id="leaderboardBody">
+                <tr><td colspan="4" class="py-4 text-center text-slate-500 text-xs">Memuat data dari Sepolia...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 p-5 rounded-xl">
+          <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300 mb-2">Live Oracle & Scheduler Logs</h2>
+          <div id="oracleLogs" class="h-48 overflow-y-auto bg-slate-950 p-3 rounded-lg font-mono text-[11px] text-emerald-300 space-y-1">
+            <div>Menunggu log server...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let userSigner = null;
+    let userAddress = null;
+    let contractAddress = "";
+    let startTimeUnix = 0;
+    let endTimeUnix = 0;
+    let currentSessionId = null;
+    let clicks = 0;
+    let gameActive = false;
+
+    const CLIENT_ABI = [
+      "function joinTournament() payable",
+      "function fulfillScore(uint256 _tournamentId, address _player, uint256 _score, bytes32 _sessionId)"
+    ];
+
+    function getEthereumProvider() {
+      if (!window.ethereum) return null;
+      if (Array.isArray(window.ethereum.providers) && window.ethereum.providers.length > 0) {
+        return window.ethereum.providers.find((p) => p.isMetaMask) || window.ethereum.providers[0];
+      }
+      return window.ethereum;
+    }
+
+    async function connectWallet() {
+      try {
+        if (typeof ethers === "undefined") {
+          alert("Library ethers.js gagal dimuat. Periksa koneksi internet Anda lalu refresh halaman.");
+          return false;
+        }
+        const eth = getEthereumProvider();
+        if (!eth) {
+          alert("Ekstensi MetaMask tidak ditemukan! Pastikan MetaMask sudah terpasang dan aktif di browser ini.");
+          return false;
+        }
+
+        await eth.request({ method: "eth_requestAccounts" });
+        let provider = new ethers.BrowserProvider(eth);
+        let network = await provider.getNetwork();
+
+        if (Number(network.chainId) !== 11155111) {
+          try {
+            await eth.request({
+              method: "wallet_switchEthereumChain",
+              params: [{ chainId: "0xaa36a7" }]
+            });
+            provider = new ethers.BrowserProvider(eth);
+            network = await provider.getNetwork();
+          } catch (switchErr) {
+            alert("Harap pindah jaringan MetaMask ke Ethereum Sepolia (Chain ID 11155111)!\n" + (switchErr.message || ""));
+            return false;
+          }
+        }
+
+        userSigner = await provider.getSigner();
+        userAddress = await userSigner.getAddress();
+        document.getElementById("walletBadge").innerText = `${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`;
+        return true;
+      } catch (err) {
+        alert("Gagal menghubungkan MetaMask: " + (err.reason || err.message || err));
+        return false;
+      }
+    }
+
+    const injectedEth = getEthereumProvider();
+    if (injectedEth && injectedEth.on) {
+      injectedEth.on("accountsChanged", async (accounts) => {
+        if (!accounts || accounts.length === 0) {
+          userSigner = null;
+          userAddress = null;
+          document.getElementById("walletBadge").innerText = "Belum Terhubung";
+        } else {
+          await connectWallet();
+        }
+      });
+      injectedEth.on("chainChanged", () => {
+        window.location.reload();
+      });
+    }
+
+    async function joinTournament() {
+      if (!userSigner) {
+        const ok = await connectWallet();
+        if (!ok) return;
+      }
+      if (!contractAddress) await refreshState();
+      if (!contractAddress) {
+        alert("Alamat kontrak belum dimuat dari server.");
+        return;
+      }
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (startTimeUnix && nowSec < startTimeUnix) {
+        alert("Ronde saat ini belum dibuka (Jadwal 08.00 WIB). Klik tombol 'Simulasi Jadwal' atau 'Mode Testing Multi-Akun' terlebih dahulu!");
+        return;
+      }
+      if (endTimeUnix && nowSec >= endTimeUnix) {
+        alert("Waktu ronde sudah habis dan sedang menunggu distribusi/ronde baru. Tunggu beberapa detik lalu klik tombol buka ronde.");
+        return;
+      }
+      try {
+        const contract = new ethers.Contract(contractAddress, CLIENT_ABI, userSigner);
+        const tx = await contract.joinTournament({ value: ethers.parseEther("0.001") });
+        alert("Transaksi Join dikirim! Menunggu konfirmasi blok Sepolia...");
+        await tx.wait();
+        alert("Berhasil bergabung ke turnamen!");
+        refreshState();
+      } catch (err) {
+        alert("Gagal Join: " + (err.reason || err.message));
+      }
+    }
+
+    async function openDemoWindow(durationSeconds = 180) {
+      const res = await fetch("/api/demo/open-now", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ durationSeconds })
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert(`Jadwal ronde aktif ${Math.round(durationSeconds / 60)} menit dibuka!`);
+        refreshState();
+      } else {
+        alert("Error: " + data.error);
+      }
+    }
+
+    async function startMiniGame() {
+      if (!userAddress) {
+        const ok = await connectWallet();
+        if (!ok) return;
+      }
+      const res = await fetch("/api/start-game", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ player: userAddress })
+      });
+      const data = await res.json();
+      if (data.error) return alert(data.error);
+
+      currentSessionId = data.sessionId;
+      clicks = 0;
+      gameActive = true;
+      document.getElementById("gameScoreDisplay").innerText = "Skor: 0";
+      document.getElementById("startGameBtn").classList.add("hidden");
+      const coin = document.getElementById("targetCoin");
+      coin.classList.remove("hidden");
+      moveCoin();
+
+      let timeLeft = 5.0;
+      const interval = setInterval(async () => {
+        timeLeft -= 0.1;
+        document.getElementById("gameStatusText").innerText = `Waktu tersisa: ${Math.max(0, timeLeft).toFixed(1)} detik`;
+        if (timeLeft <= 0) {
+          clearInterval(interval);
+          gameActive = false;
+          coin.classList.add("hidden");
+          document.getElementById("gameStatusText").innerText = "Mengirim skor ke Game Server & Oracle...";
+
+          const finRes = await fetch("/api/finish-game", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ player: userAddress, sessionId: currentSessionId, clicks })
+          });
+          const finData = await finRes.json();
+          if (finData.success) {
+            document.getElementById("gameStatusText").innerText = `Selesai! Skor ${finData.score} terverifikasi oleh Oracle.`;
+          } else {
+            document.getElementById("gameStatusText").innerText = `Ditolak: ${finData.error}`;
+          }
+          document.getElementById("startGameBtn").classList.remove("hidden");
+          refreshState();
+        }
+      }, 100);
+    }
+
+    function hitTarget() {
+      if (!gameActive) return;
+      clicks++;
+      document.getElementById("gameScoreDisplay").innerText = `Skor: ${clicks * 100}`;
+      moveCoin();
+    }
+
+    function moveCoin() {
+      const arena = document.getElementById("gameArena");
+      const coin = document.getElementById("targetCoin");
+      const maxX = arena.clientWidth - 56;
+      const maxY = arena.clientHeight - 56;
+      coin.style.left = `${Math.floor(Math.random() * maxX)}px`;
+      coin.style.top = `${Math.floor(Math.random() * maxY)}px`;
+    }
+
+    async function testUnauthorizedOracle() {
+      if (!userSigner) {
+        const ok = await connectWallet();
+        if (!ok) return;
+      }
+      if (!contractAddress) await refreshState();
+      try {
+        const contract = new ethers.Contract(contractAddress, CLIENT_ABI, userSigner);
+        const fakeSession = ethers.keccak256(ethers.toUtf8Bytes("fake-hack-attempt"));
+        await contract.fulfillScore(1, userAddress, 999999, fakeSession);
+      } catch (err) {
+        alert("SUKSES UJI KEAMANAN! Kontrak menolak pemanggil tidak sah:\n" + (err.reason || err.message));
+      }
+    }
+
+    async function refreshState() {
+      try {
+        const res = await fetch("/api/state");
+        const data = await res.json();
+        if (data.error) return;
+
+        contractAddress = data.contractAddress;
+        startTimeUnix = data.startTime;
+        endTimeUnix = data.endTime;
+        document.getElementById("statRound").innerText = `#${data.tournamentId}`;
+        document.getElementById("statPool").innerText = `${data.prizePool} ETH`;
+        document.getElementById("statPlayers").innerText = `${data.registeredCount} / 50`;
+
+        const n = data.leaderboard.length;
+        const winnerCount = Math.min(n, 10);
+        const playerPool = parseFloat(data.prizePool) * 0.95;
+        const totalWeight = (winnerCount * (winnerCount + 1)) / 2;
+
+        const tbody = document.getElementById("leaderboardBody");
+        tbody.innerHTML = n === 0
+          ? `<tr><td colspan="4" class="py-3 text-slate-500 text-center text-xs">Belum ada skor terverifikasi (${data.registeredCount}/50 peserta terdaftar)</td></tr>`
+          : data.leaderboard.map((item, idx) => {
+              const isWinner = idx < winnerCount;
+              const weight = isWinner ? (winnerCount - idx) : 0;
+              const estReward = (isWinner && totalWeight > 0)
+                ? ((playerPool * weight) / totalWeight).toFixed(6)
+                : "0.000000";
+              const badgeHtml = item.nftCount > 0
+                ? `<span class="ml-1.5 px-1.5 py-0.5 text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded">🏆 x${item.nftCount} NFT</span>`
+                : "";
+              const top3Tag = idx < 3
+                ? `<span class="block text-[10px] text-amber-400">+ Sertifikat Soulbound NFT</span>`
+                : "";
+
+              return `
+                <tr class="border-b border-slate-800/60">
+                  <td class="py-2 font-bold ${idx < 3 ? 'text-amber-400' : 'text-slate-300'}">#${idx + 1}</td>
+                  <td class="font-mono text-xs">${item.player.slice(0, 8)}...${item.player.slice(-6)}${badgeHtml}</td>
+                  <td class="font-bold text-white">${item.score}</td>
+                  <td class="font-semibold ${isWinner ? 'text-emerald-400' : 'text-slate-500'}">
+                    ${isWinner ? `${estReward} ETH <span class="text-xs text-slate-500">(${weight}/${totalWeight})</span>` : "Di luar Top 10"}
+                    ${top3Tag}
+                  </td>
+                </tr>`;
+            }).join("");
+
+        document.getElementById("oracleLogs").innerHTML = data.logs
+          .map(l => `<div>${l}</div>`)
+          .join("");
+      } catch (e) {}
+    }
+
+    setInterval(() => {
+      if (!endTimeUnix) return;
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (startTimeUnix && nowSec < startTimeUnix) {
+        document.getElementById("statTimer").innerText = "Belum Dibuka";
+        return;
+      }
+      const diff = endTimeUnix - nowSec;
+      if (diff <= 0) {
+        document.getElementById("statTimer").innerText = "Selesai";
+      } else {
+        const m = String(Math.floor(diff / 60)).padStart(2, "0");
+        const s = String(diff % 60).padStart(2, "0");
+        document.getElementById("statTimer").innerText = `${m}:${s}`;
+      }
+    }, 1000);
+
+    setInterval(refreshState, 4000);
+    refreshState();
+  </script>
+</body>
+</html>

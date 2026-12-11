@@ -1,0 +1,23 @@
+{
+  "name": "ugm-tournament-oracle",
+  "version": "1.0.0",
+  "description": "Decentralized High-Score Tournament with Pull-Based Oracle & Soulbound NFT",
+  "main": "oracle-server/server.js",
+  "scripts": {
+    "compile": "hardhat compile",
+    "deploy": "hardhat run scripts/deploy.js --network sepolia",
+    "start": "node oracle-server/server.js"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "dotenv": "16.4.5",
+    "hardhat": "^2.30.0"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.1.0",
+    "cors": "2.8.5",
+    "ethers": "^6.14.0",
+    "express": "4.21.1"
+  },
+  "type": "module"
+}
